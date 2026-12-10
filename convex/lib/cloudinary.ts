@@ -9,7 +9,8 @@
 export type CloudinaryConfig = { cloudName: string; apiKey: string; apiSecret: string }
 
 export const UPLOAD_TYPE = 'authenticated'
-export const ALLOWED_FORMATS = 'jpg,jpeg,png,tif,tiff,dcm'
+// Keep in step with the dropzone's `accept` in src/app/cases/[id]/upload/page.tsx.
+export const ALLOWED_FORMATS = 'jpg,jpeg,png,tif,tiff,dcm,dicom'
 
 async function digest(algorithm: 'SHA-1', input: string): Promise<Uint8Array> {
   const bytes = new TextEncoder().encode(input)
