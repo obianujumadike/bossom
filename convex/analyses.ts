@@ -10,9 +10,10 @@ import { approxBiradsFromMalignancy } from './lib/birads'
 // internal mutations only, so no client can submit or alter a BI-RADS score.
 //
 // Configuration (Convex env):
-//   GCLOUD_MODEL_ENDPOINT  inference service base URL; the image is POSTed as
-//                          multipart `file` to {endpoint}/api/analyze (#25)
-//   GCLOUD_API_KEY         optional, sent as X-API-Key
+//   GCLOUD_MODEL_ENDPOINT  inference service base URL (mammogram-inference-service,
+//                          e.g. https://tampee-mammogram-analyzer.hf.space); the
+//                          image is POSTed as multipart `file` to {endpoint}/predict
+//   GCLOUD_API_KEY         sent as X-API-Key; must equal the service's API_KEY
 //   ANALYSIS_MOCK=true     dev only: random results when no endpoint is set
 // With neither set, analysis fails closed instead of inventing a result.
 
@@ -117,13 +118,16 @@ export const fail = internalMutation({
 const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/tiff': 'tiff' }
 
 /**
- * Inference contract from #25: the image itself is uploaded as multipart
- * `file` to {endpoint}/api/analyze, and the service answers with
- * `probability_malignant`, `decision_confidence` and `prediction`. BI-RADS
- * is derived from the probability (lib/birads.ts).
+ * Inference contract of mammogram-inference-service: the image itself is
+ * uploaded as multipart `file` to {endpoint}/predict, and the service answers
+ * with `malignancy_probability` and `confidence`, both in [0, 1].
  *
- * Unlike #25, a response without a usable probability fails the analysis:
- * defaulting it to 0 would report BI-RADS 2 (benign) for a malformed answer.
+ * The service also returns its own `birads` and `findings_text`, but its
+ * cutoffs differ from lib/birads.ts, which needs clinical sign-off to change.
+ * Both are ignored so the category and the text shown can never disagree.
+ *
+ * A response without a usable probability fails the analysis: defaulting it
+ * to 0 would report BI-RADS 2 (benign) for a malformed answer.
  */
 async function callModel(endpoint: string, imageUrl: string): Promise<Result> {
   const imageResp = await fetch(imageUrl, { signal: AbortSignal.timeout(MODEL_TIMEOUT_MS) })
@@ -136,24 +140,25 @@ async function callModel(endpoint: string, imageUrl: string): Promise<Result> {
   const headers: Record<string, string> = {}
   if (process.env.GCLOUD_API_KEY) headers['X-API-Key'] = process.env.GCLOUD_API_KEY
 
-  const resp = await fetch(`${endpoint.replace(/\/$/, '')}/api/analyze`, {
+  const resp = await fetch(`${endpoint.replace(/\/$/, '')}/predict`, {
     method: 'POST',
     headers,
     body: form,
     signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
   })
+  if (resp.status === 401) throw new Error('AI service rejected the API key (check GCLOUD_API_KEY)')
   if (!resp.ok) throw new Error(`AI service returned ${resp.status}`)
 
   const raw = await resp.json()
-  const probability = raw.probability_malignant
+  const probability = raw.malignancy_probability
   if (typeof probability !== 'number' || !Number.isFinite(probability) || probability < 0 || probability > 1) {
-    throw new Error('AI service response has no valid probability_malignant')
+    throw new Error('AI service response has no valid malignancy_probability')
   }
   return {
     birads_category: approxBiradsFromMalignancy(probability),
-    confidence_score: typeof raw.decision_confidence === 'number' ? raw.decision_confidence : 0,
+    confidence_score: typeof raw.confidence === 'number' ? raw.confidence : 0,
     malignancy_probability: probability,
-    overall_assessment: String(raw.prediction ?? ''),
+    overall_assessment: `Model estimate: ${(probability * 100).toFixed(1)}% probability of malignancy`,
     regions: [],
   }
 }

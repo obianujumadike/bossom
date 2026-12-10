@@ -157,7 +157,7 @@ export default function UploadPage() {
     onDrop,
     accept: {
       'application/dicom': ['.dcm', '.dicom'],
-      'image/*': ['.jpg', '.jpeg', '.png', '.tiff']
+      'image/*': ['.jpg', '.jpeg', '.png', '.tif', '.tiff']
     },
     multiple: true
   })
@@ -413,7 +413,7 @@ export default function UploadPage() {
                   <li>• DICOM files (.dcm, .dicom)</li>
                   <li>• JPEG images (.jpg, .jpeg)</li>
                   <li>• PNG images (.png)</li>
-                  <li>• TIFF images (.tiff)</li>
+                  <li>• TIFF images (.tif, .tiff)</li>
                 </ul>
               </div>
               <div>
