@@ -1,5 +1,6 @@
-// The inference service (#25) returns a malignancy probability, not a BI-RADS
-// category, so the category shown to the radiologist is derived here. These
+// The category shown to the radiologist is derived here from the inference
+// service's malignancy probability; the service's own `birads`, which uses
+// different cutoffs, is ignored (see callModel in analyses.ts). These
 // cutoffs are the ones introduced in #25; change them only with clinical
 // sign-off, and update birads.test.ts with the reason.
 
