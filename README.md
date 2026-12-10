@@ -156,6 +156,35 @@ The inference service runs in **mock mode** if model weights are absent — usef
 
 ---
 
+## Deploying
+
+The web app is hosted on Vercel and the backend on Convex. Each has its own settings.
+
+**Vercel** needs a single variable:
+
+| Variable | Production | Preview (`staging`) |
+|---|---|---|
+| `NEXT_PUBLIC_CONVEX_URL` | `https://astute-panda-349.convex.cloud` | `https://intent-malamute-610.convex.cloud` |
+
+Its value is built into the page bundle, so redeploy after changing it. Nothing else goes in Vercel:
+- The server secrets (auth keys, Gmail, Cloudinary, model endpoint and key) live on the Convex deployment; see step 3 and "AI inference service".
+- The Supabase variables are read only by the migration script, from `.env.local`.
+
+**Convex** is not deployed by Vercel, because the build command is plain `next build`. After changes to `convex/` reach `main`, deploy production yourself:
+
+```bash
+npx convex deploy
+```
+
+If you want every production build to deploy Convex as well:
+1. Create a production deploy key in the Convex dashboard (production deployment → Settings → Deploy keys).
+2. Add it in Vercel as `CONVEX_DEPLOY_KEY`, for Production only.
+3. Change the build command to `npx convex deploy --cmd 'next build'`. That command also sets `NEXT_PUBLIC_CONVEX_URL` for the build.
+
+A deploy key can push code to production, so keep it in Vercel only: never commit it or put it in any `.env` file.
+
+---
+
 ## Migrating from Supabase
 
 `scripts/migrate-from-supabase.ts` copies users, patients, clinical history, cases, analyses and regions into Convex, and every mammogram from Supabase Storage into Cloudinary.
@@ -172,6 +201,7 @@ It needs `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and the three `
 - **Backup first.** Before writing anything it saves the full export, including `audit_logs` and `system_settings`, which the app no longer uses, to `migration-data/`. That folder is git-ignored because it contains patient data; delete it once the migration is verified.
 - **Interrupted analyses.** Runs left `pending`/`processing` in Supabase import as `failed` with a reason.
 - **Old links.** Case URLs change from Supabase UUIDs to Convex ids; an old `/cases/<uuid>` link shows "not found".
+- **Afterwards.** The migration is complete on dev and production. The old Supabase project still holds patient data, and its service role key can read all of it. Once you won't re-run the migration, delete the project or rotate that key, and remove the Supabase variables from `.env.local`.
 
 ---
 
