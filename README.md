@@ -130,9 +130,16 @@ npm run test:e2e    # sign-up, sign-in, reset and case isolation against the dev
 
 ### AI inference service
 
-Since #25 the app expects the service to accept the image as multipart `file` at `POST {GCLOUD_MODEL_ENDPOINT}/api/analyze` and to answer with `probability_malignant`, `decision_confidence` and `prediction`; the BI-RADS category is derived from the probability (`convex/lib/birads.ts`). A response without a valid `probability_malignant` fails the analysis rather than defaulting to benign.
+Analysis uses the SensiNet service in `mammogram-inference-service/`, deployed as the Hugging Face Space `https://tampee-mammogram-analyzer.hf.space`. Set it on each Convex deployment:
 
-The SensiNet service in `mammogram-inference-service/` and its Hugging Face Space (`https://tampee-mammogram-analyzer.hf.space`) still expose the older contract (`POST /analyze` with an `image_url`, returning `birads`), so they don't work as `GCLOUD_MODEL_ENDPOINT` until they're updated.
+```bash
+npx convex env set GCLOUD_MODEL_ENDPOINT https://tampee-mammogram-analyzer.hf.space
+npx convex env set GCLOUD_API_KEY <the Space's API_KEY secret>
+```
+
+Convex uploads the image as multipart `file` to `POST {GCLOUD_MODEL_ENDPOINT}/predict` and reads `malignancy_probability` and `confidence`. The BI-RADS category is derived from the probability in `convex/lib/birads.ts`; the service's own `birads` and `findings_text` use different cutoffs and are ignored. A response without a valid `malignancy_probability` fails the analysis rather than defaulting to benign.
+
+The free Space sleeps after 48 hours without traffic, and the first analysis after that can time out while it wakes; retry once it's up (`/health` answers).
 
 To run the SensiNet service locally:
 
